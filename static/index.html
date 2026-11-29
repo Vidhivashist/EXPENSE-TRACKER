@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--ink:#1B2A41;--paper:#F4F5F1;--panel:#fff;--green:#0B6E4F;--gold:#F2B705;--muted:#5B6678;--line:#DDE1D8;--danger:#B3261E;--on-ink:#fff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 64px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:24px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px}
+h1{margin:0;font-size:1rem;font-weight:600;color:var(--muted)}
+#total{display:block;font-size:clamp(3rem,9vw,5rem);font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#count,small,.empty{color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h2{margin:0 0 12px;font-size:1.1rem}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.stack{display:grid;gap:20px;align-content:start}
+label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
+input,select,button,textarea{font:inherit;color:inherit}
+input,select,textarea{padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);width:100%}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+form{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.primary,.ghost,.mini{border-radius:6px;cursor:pointer;font-weight:600}
+.primary{padding:11px;border:0;background:var(--ink);color:var(--on-ink)}
+.primary:hover{background:var(--green)}
+.ghost,.mini{padding:9px 14px;border:1px solid var(--line);background:var(--panel)}
+.mini{padding:4px 10px;font-weight:400}
+.del{color:var(--danger)}
+.msg{margin:0;min-height:1.3em;color:var(--danger);font-size:.9rem}
+ul{list-style:none;margin:0;padding:0}
+#alert,#remind{grid-column:1/-1;background:#FFF4D1;border:1px solid var(--gold);border-radius:8px;padding:10px 16px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chart{position:relative;height:230px}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:.85rem;color:var(--muted)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.shop{display:none}
+body.shop-on .shop{display:table-cell}
+.lim{width:100px;padding:6px}
+.ok{color:var(--green)}.warn{color:#8a6500}.bad{color:var(--danger)}
+li.item{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li.item:last-child{border-bottom:0}
+li.item small{display:block}
+.amt{font-weight:600;font-variant-numeric:tabular-nums}
+progress{width:100%;height:12px;accent-color:var(--green)}
+code{background:var(--paper);padding:1px 5px;border-radius:4px;word-break:break-all}
+#auth{max-width:360px;margin:12vh auto;padding:0 20px}
+@media(max-width:800px){main{grid-template-columns:1fr}.charts{grid-template-columns:1fr}}
+#remind{background:#E8F3EE;border-color:var(--green)}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
+body.dark{--ink:#E8ECF2;--on-ink:#121820;--paper:#121820;--panel:#1B2430;--green:#3FBF94;--muted:#9AA7B8;--line:#2D3A4B;--danger:#FF7B72}
+body.dark #alert{background:#3A3217}
+body.dark #remind{background:#16352B}
+.only-print{display:none}
+@media print{
+  .only-print{display:block}
+  .noprint,.tools,#alert,#remind{display:none!important}
+  main{grid-template-columns:1fr}
+  body,body.dark{--ink:#1B2A41;--paper:#fff;--panel:#fff;--muted:#5B6678;--line:#DDE1D8;--green:#0B6E4F;background:#fff}
+  section{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div id="auth" hidden>
+  <section>
+    <h2>Log in or create an account</h2>
+    <form id="authForm">
+      <label>Username <input name="username" required autocomplete="username"></label>
+      <label>Password <input name="password" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button class="primary" data-act="login">Log in</button>
+      <button class="ghost" data-act="register">Create account</button>
+      <p class="msg" id="authMsg" role="alert"></p>
+    </form>
+  </section>
+</div>
+
+<main id="app" hidden>
+  <header>
+    <h2 class="only-print" id="printTitle" style="width:100%"></h2>
+    <div>
+      <h1>Spent this month</h1>
+      <span id="total">0.00</span>
+      <span id="count"></span><br><strong id="monthSaved"></strong><br><span id="monthIncome"></span>
+    </div>
+    <div class="tools">
+      <label>Month <input type="month" id="month"></label>
+      <label><span><input type="checkbox" id="shop" style="width:auto"> Shop view</span></label>
+      <button class="ghost" id="print">Print report</button>
+      <button class="ghost" id="theme">Dark mode</button>
+      <a class="ghost" id="csv" style="text-decoration:none;color:inherit">Export CSV</a>
+      <button class="ghost" id="logout">Log out (<span id="who"></span>)</button>
+    </div>
+  </header>
+  <div id="alert" hidden role="status"></div>
+  <div id="remind" hidden role="status" style="cursor:pointer"></div>
+
+  <div class="stack noprint">
+    <section>
+      <h2>Monthly budget</h2>
+      <label>Budget limit <input id="budget" type="number" min="0" step="1" placeholder="No limit"></label>
+      <progress id="budgetbar" max="100" value="0" style="margin-top:10px"></progress>
+      <small id="budgettxt"></small>
+    </section>
+
+    <section>
+      <h2>Daily reminder</h2>
+      <form id="remForm">
+        <label>Remind me at <input type="time" id="remTime" value="20:00"></label>
+        <label><span><input type="checkbox" id="remOn" style="width:auto"> Remind me daily if I haven’t logged an expense</span></label>
+        <button class="ghost" type="button" id="remTest">Send a test notification</button>
+        <small id="remNote"></small>
+      </form>
+    </section>
+
+    <section>
+      <h2>Add expense</h2>
+      <form id="form">
+        <label>Description <input name="description" required maxlength="80" autocomplete="off"></label>
+        <div class="row">
+          <label>Amount <input name="amount" type="number" step="0.01" min="0.01" required inputmode="decimal"></label>
+          <label>Date <input name="spent_on" type="date" required></label>
+        </div>
+        <label>Category <select name="category"></select></label>
+        <button class="primary" id="submit" type="submit">Add expense</button>
+        <button class="ghost" id="cancel" type="button" hidden>Cancel edit</button>
+        <p class="msg" id="msg" role="alert"></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>Income</h2>
+      <form id="incForm">
+        <div class="row">
+          <label>Amount <input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>Date <input name="received_on" type="date" required></label>
+        </div>
+        <label>Source <input name="source" maxlength="80" placeholder="Salary, shop sales" autocomplete="off"></label>
+        <button class="primary" type="submit">Add income</button>
+        <p class="msg" id="incMsg" role="alert"></p>
+      </form>
+      <ul id="inclist"></ul>
+    </section>
+
+    <section>
+      <h2>Recurring expenses</h2>
+      <form id="recForm">
+        <label>Description <input name="description" required maxlength="80" placeholder="Rent, subscription" autocomplete="off"></label>
+        <div class="row">
+          <label>Amount <input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>Day of month <input name="day" type="number" min="1" max="31" required></label>
+        </div>
+        <div class="row">
+          <label>Category <select name="category"></select></label>
+          <label>Starts in <input name="start_month" type="month" required></label>
+        </div>
+        <button class="primary" type="submit">Add recurring expense</button>
+        <small>Added automatically on that day every month. Pick a later start month to skip the current month.</small>
+        <p class="msg" id="recMsg" role="alert"></p>
+      </form>
+      <ul id="reclist"></ul>
+    </section>
+
+    <section>
+      <h2>Savings</h2>
+      <p style="margin:0"><strong id="saved" style="font-size:1.6rem"></strong></p>
+      <progress id="goalbar" max="100" value="0"></progress>
+      <small id="goaltxt"></small>
+      <label style="margin-top:10px">Savings goal <input id="goal" type="number" min="0" step="1" placeholder="No goal"></label>
+      <form id="savForm" style="margin-top:12px">
+        <div class="row">
+          <label>Amount <input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>Date <input name="saved_on" type="date" required></label>
+        </div>
+        <label>Note <input name="note" maxlength="80" autocomplete="off"></label>
+        <button class="primary" type="submit">Add to savings</button>
+        <p class="msg" id="savMsg" role="alert"></p>
+      </form>
+      <ul id="savlist"></ul>
+      <h2 style="margin:16px 0 8px;font-size:1rem">Saved each month</h2>
+      <ul id="savmonths"></ul>
+    </section>
+
+    <section>
+      <h2>Categories</h2>
+      <ul id="catlist"></ul>
+      <form id="catForm" style="margin-top:10px">
+        <label>New category <input name="catname" maxlength="30" required autocomplete="off" placeholder="Stock, Wages"></label>
+        <button class="primary" type="submit">Add category</button>
+        <p class="msg" id="catMsg" role="alert"></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>Change password</h2>
+      <form id="pwForm">
+        <label>Current password <input name="oldpw" type="password" required autocomplete="current-password"></label>
+        <label>New password <input name="newpw" type="password" required minlength="6" autocomplete="new-password"></label>
+        <button class="primary" type="submit">Change password</button>
+        <p class="msg" id="pwMsg" role="alert"></p>
+      </form>
+    </section>
+
+    </div>
+
+  <div class="stack">
+    <section class="charts">
+      <div><h2>Spending by category</h2><div class="chart"><canvas id="catChart"></canvas></div></div>
+      <div><h2>Income, spending and saving</h2><div class="chart"><canvas id="trendChart"></canvas></div></div>
+    </section>
+
+    <section>
+      <h2>Insights</h2>
+      <ul id="insights"></ul>
+    </section>
+
+    <section>
+      <h2>Category table and budgets</h2>
+      <div class="wrap">
+        <table>
+          <thead><tr><th>Category</th><th class="shop">Items</th><th class="num">Spent</th><th class="shop num">Share</th></tr></thead>
+          <tbody id="cats"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="noprint">
+      <h2>Expense history</h2>
+      <form id="filter" class="filters">
+        <label>Search <input name="q" placeholder="Description" autocomplete="off"></label>
+        <label>Category <select name="category"><option value="">All</option></select></label>
+        <label>From <input type="date" name="start"></label>
+        <label>To <input type="date" name="end"></label>
+        <label>Min amount <input type="number" name="min" min="0" step="0.01"></label>
+        <label>Max amount <input type="number" name="max" min="0" step="0.01"></label>
+        <button class="ghost" type="reset" style="align-self:end">Clear</button>
+      </form>
+      <small id="histInfo"></small>
+      <ul id="list"></ul>
+    </section>
+
+    <section class="only-print">
+      <h2>Expenses this month</h2>
+      <ul id="printList"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CUR = "₹";
+const money = n => CUR + Number(n).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const local = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const COLORS = ["#0B6E4F","#3E5C8A","#F2B705","#5B8E7D","#8C5E58","#4F6D7A","#C0B283","#9AA5B1"];
+let me, expenses = [], editing = null, charts = {};
+
+const applyTheme = d => { document.body.classList.toggle("dark", d); $("#theme").textContent = d ? "Light mode" : "Dark mode"; };
+let savedTheme = null; try { savedTheme = localStorage.getItem("theme"); } catch {}
+applyTheme(savedTheme ? savedTheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+$("#theme").addEventListener("click", () => {
+  const d = !document.body.classList.contains("dark");
+  applyTheme(d);
+  try { localStorage.setItem("theme", d ? "dark" : "light"); } catch {}
+  if (me) refresh();
+});
+
+async function api(path, method = "GET", body) {
+  const res = await fetch(path, {method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined});
+  if (res.status === 204) return null;
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || "Something went wrong. Try again.");
+  return j;
+}
+
+async function boot() {
+  try { me = await api("/api/me"); } catch { $("#auth").hidden = false; $("#app").hidden = true; return; }
+  $("#auth").hidden = true; $("#app").hidden = false;
+  $("select[name=category]").innerHTML = me.categories.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#who").textContent = me.username;
+  $("#shop").checked = !!me.shop_mode;
+  document.body.classList.toggle("shop-on", !!me.shop_mode);
+  $("#goal").value = me.savings_goal || "";
+  $("#savForm").saved_on.value = local();
+  if (!$("#month").value) $("#month").value = local().slice(0, 7);
+  $("#filter").category.innerHTML = '<option value="">All</option>' + me.categories.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#recForm").category.innerHTML = me.categories.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#recForm").start_month.value = local().slice(0, 7);
+  $("#incForm").received_on.value = local();
+  initReminder(); checkReminder(); resetForm(); refresh();
+}
+
+async function refresh() {
+  const m = $("#month").value;
+  const [sum, sav, inc, rec] = await Promise.all([api("/api/summary?month=" + m), api("/api/savings"), api("/api/income?month=" + m), api("/api/recurring")]);
+  renderTop(sum); renderTable(sum); renderCharts(sum); renderSavings(sav, sum); renderIncome(inc); renderRecurring(rec); renderInsights(sum); renderCategories();
+  $("#csv").href = "/api/export.csv?month=" + m;
+  loadHistory();
+}
+
+async function loadHistory() {
+  const p = new URLSearchParams(new FormData($("#filter")));
+  [...p].forEach(([k, v]) => { if (!v) p.delete(k); });
+  expenses = await api("/api/expenses?" + p);
+  renderList(expenses);
+}
+
+function renderTop(s) {
+  $("#total").textContent = money(s.spent);
+  $("#count").textContent = s.count + (s.count === 1 ? " expense" : " expenses");
+  $("#monthSaved").textContent = "Saved this month: " + money(s.saved_month);
+  $("#monthIncome").textContent = s.income_month ? "Income: " + money(s.income_month) + ". Left after spending: " + money(s.income_month - s.spent) + "." : "Add your income to see what is left after spending.";
+  const lim = s.overall_limit, p = lim ? s.spent / lim * 100 : 0;
+  $("#budget").value = lim || "";
+  $("#budgetbar").value = Math.min(100, p);
+  $("#budgettxt").textContent = lim ? (s.spent >= lim ? `Over budget by ${money(s.spent - lim)}` : `${Math.round(p)}% used, ${money(lim - s.spent)} left`) : "Set a limit to get warnings.";
+  const warn = lim > 0 && p >= 80;
+  $("#alert").hidden = !warn;
+  $("#alert").textContent = warn ? (s.spent >= lim ? `You are over your monthly budget by ${money(s.spent - lim)}.` : `You have used ${Math.round(p)}% of your monthly budget.`) : "";
+}
+
+
+function renderTable(s) {
+  const row = (n, c, t) => `<tr><td>${esc(n)}</td><td class="shop">${c}</td><td class="num">${money(t)}</td><td class="shop num">${s.spent ? Math.round(t / s.spent * 100) : 0}%</td></tr>`;
+  $("#cats").innerHTML = s.categories.map(r => row(r.category, r.count, r.total)).join("") + row("All categories", s.count, s.spent);
+}
+
+function draw(id, type, data, options = {}) {
+  charts[id]?.destroy();
+  charts[id] = new Chart($("#" + id), {type, data, options: {responsive: true, maintainAspectRatio: false, ...options}});
+}
+
+function renderCharts(s) {
+  const css = getComputedStyle(document.body);
+  Chart.defaults.color = css.getPropertyValue("--muted").trim() || "#5B6678";
+  Chart.defaults.borderColor = css.getPropertyValue("--line").trim() || "#DDE1D8";
+  const used = s.categories.filter(r => r.total > 0);
+  draw("catChart", "doughnut", {labels: used.map(r => r.category), datasets: [{data: used.map(r => r.total), backgroundColor: COLORS}]});
+  draw("trendChart", "bar", {labels: s.trend.map(t => t.month), datasets: [
+    {label: "Income", data: s.trend.map(t => t.income), backgroundColor: "#F2B705"},
+    {label: "Spent", data: s.trend.map(t => t.spent), backgroundColor: "#3E5C8A"},
+    {label: "Saved", data: s.trend.map(t => t.saved), backgroundColor: "#0B6E4F"}]}, {scales: {y: {beginAtZero: true}}});
+}
+
+function renderList(items) {
+  $("#histInfo").textContent = items.length + (items.length === 1 ? " expense found" : " expenses found") + (items.length === 500 ? " (showing the latest 500)" : "");
+  $("#list").innerHTML = items.length ? items.map(e => `<li class="item"><div><strong>${esc(e.description)}</strong><small>${esc(e.category)}, ${esc(e.spent_on)}${e.source === "recurring" ? ", recurring" : ""}</small></div><span class="amt">${money(e.amount)}</span><button class="mini" data-edit="${e.id}">Edit</button><button class="mini del" data-del="${e.id}" aria-label="Delete ${esc(e.description)}">Delete</button></li>`).join("") : `<li class="empty">No expenses match. Try clearing the filters.</li>`;
+}
+
+function renderSavings(list, s) {
+  const goal = me.savings_goal || 0, pct = goal ? s.saved_total / goal * 100 : 0;
+  $("#saved").textContent = money(s.saved_total);
+  $("#savmonths").innerHTML = s.savings_by_month.map(x => `<li class="item" style="grid-template-columns:1fr auto"><span>${esc(x.month)}</span><strong>${money(x.saved)}</strong></li>`).join("") || `<li class="empty">Nothing saved yet.</li>`;
+  $("#goalbar").value = Math.min(100, pct);
+  $("#goaltxt").textContent = goal ? `${Math.round(pct)}% of ${money(goal)}` : "Set a goal to track your progress.";
+  $("#savlist").innerHTML = list.slice(0, 8).map(x => `<li class="item" style="grid-template-columns:1fr auto"><div><strong>${money(x.amount)}</strong><small>${esc(x.note || "Savings")}, ${esc(x.saved_on)}</small></div><button class="mini del" data-sdel="${x.id}" aria-label="Delete saving">Delete</button></li>`).join("") || `<li class="empty">No savings added yet.</li>`;
+}
+
+function resetForm() {
+  editing = null;
+  const f = $("#form"); f.reset(); f.spent_on.value = local();
+  $("#submit").textContent = "Add expense"; $("#cancel").hidden = true;
+}
+
+$("#authForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try { await api("/api/" + ev.submitter.dataset.act, "POST", {username: ev.target.username.value, password: ev.target.password.value}); ev.target.reset(); $("#authMsg").textContent = ""; boot(); }
+  catch (e) { $("#authMsg").textContent = e.message; }
+});
+$("#logout").addEventListener("click", async () => { await api("/api/logout", "POST"); me = null; boot(); });
+$("#month").addEventListener("change", refresh);
+$("#shop").addEventListener("change", async ev => { document.body.classList.toggle("shop-on", ev.target.checked); await api("/api/me", "PATCH", {shop_mode: ev.target.checked}); });
+$("#cancel").addEventListener("click", resetForm);
+
+$("#form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target; $("#msg").textContent = "";
+  try {
+    await api(editing ? "/api/expenses/" + editing : "/api/expenses", editing ? "PUT" : "POST",
+      {description: f.description.value, amount: f.amount.value, category: f.category.value, spent_on: f.spent_on.value});
+    $("#month").value = f.spent_on.value.slice(0, 7);
+    resetForm(); refresh();
+  } catch (e) { $("#msg").textContent = e.message; }
+});
+
+$("#list").addEventListener("click", async ev => {
+  const d = ev.target.closest("[data-del]"), e = ev.target.closest("[data-edit]");
+  if (d) { await api("/api/expenses/" + d.dataset.del, "DELETE"); refresh(); }
+  if (e) {
+    const x = expenses.find(i => i.id == e.dataset.edit), f = $("#form");
+    editing = x.id; f.description.value = x.description; f.amount.value = x.amount; f.category.value = x.category; f.spent_on.value = x.spent_on;
+    $("#submit").textContent = "Save changes"; $("#cancel").hidden = false; f.description.focus();
+  }
+});
+
+$("#budget").addEventListener("change", async ev => {
+  try { await api("/api/budgets", "PUT", {category: "ALL", limit: ev.target.value}); refresh(); }
+  catch (e) { alert(e.message); }
+});
+
+$("#savForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target; $("#savMsg").textContent = "";
+  try { await api("/api/savings", "POST", {amount: f.amount.value, saved_on: f.saved_on.value, note: f.note.value}); f.amount.value = ""; f.note.value = ""; refresh(); }
+  catch (e) { $("#savMsg").textContent = e.message; }
+});
+$("#savlist").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-sdel]");
+  if (b) { await api("/api/savings/" + b.dataset.sdel, "DELETE"); refresh(); }
+});
+$("#goal").addEventListener("change", async ev => {
+  try { await api("/api/me", "PATCH", {savings_goal: ev.target.value}); me.savings_goal = Number(ev.target.value) || 0; refresh(); }
+  catch (e) { alert(e.message); }
+});
+
+let filterTimer;
+$("#filter").addEventListener("input", () => { clearTimeout(filterTimer); filterTimer = setTimeout(loadHistory, 250); });
+$("#filter").addEventListener("reset", () => setTimeout(loadHistory, 0));
+
+function renderIncome(list) {
+  $("#inclist").innerHTML = list.map(x => `<li class="item" style="grid-template-columns:1fr auto auto"><div><strong>${esc(x.source || "Income")}</strong><small>${esc(x.received_on)}</small></div><span class="amt">${money(x.amount)}</span><button class="mini del" data-idel="${x.id}" aria-label="Delete income">Delete</button></li>`).join("") || `<li class="empty">No income added for this month.</li>`;
+}
+function renderRecurring(list) {
+  $("#reclist").innerHTML = list.map(x => `<li class="item" style="grid-template-columns:1fr auto auto"><div><strong>${esc(x.description)}</strong><small>${esc(x.category)}, day ${x.day} of every month, next ${esc(x.next_month)}</small></div><span class="amt">${money(x.amount)}</span><button class="mini del" data-rdel="${x.id}" aria-label="Delete ${esc(x.description)}">Delete</button></li>`).join("") || `<li class="empty">No recurring expenses yet.</li>`;
+}
+
+$("#incForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target; $("#incMsg").textContent = "";
+  try { await api("/api/income", "POST", {amount: f.amount.value, received_on: f.received_on.value, source: f.source.value}); $("#month").value = f.received_on.value.slice(0, 7); f.amount.value = ""; f.source.value = ""; refresh(); }
+  catch (e) { $("#incMsg").textContent = e.message; }
+});
+$("#inclist").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-idel]");
+  if (b) { await api("/api/income/" + b.dataset.idel, "DELETE"); refresh(); }
+});
+$("#recForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target; $("#recMsg").textContent = "";
+  try { await api("/api/recurring", "POST", {description: f.description.value, amount: f.amount.value, category: f.category.value, day: f.day.value, start_month: f.start_month.value}); f.description.value = ""; f.amount.value = ""; f.day.value = ""; refresh(); }
+  catch (e) { $("#recMsg").textContent = e.message; }
+});
+$("#reclist").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-rdel]");
+  if (b) { await api("/api/recurring/" + b.dataset.rdel, "DELETE"); refresh(); }
+});
+
+function renderInsights(s) {
+  const i = s.insights, out = [];
+  if (!s.count) out.push("No expenses in this month yet.");
+  else {
+    out.push(`Average spending: ${money(i.daily_avg)} per day.`);
+    if (i.projected !== null) out.push(`At this pace you will spend about ${money(i.projected)} by the end of the month.`);
+    if (i.top_category) out.push(`Top category: ${i.top_category} (${money(i.top_total)}).`);
+    if (i.prev_spent > 0) { const d = (s.spent - i.prev_spent) / i.prev_spent * 100; out.push(`${Math.abs(Math.round(d))}% ${d >= 0 ? "more" : "less"} than last month (${money(i.prev_spent)}).`); }
+  }
+  $("#insights").innerHTML = out.map(t => `<li style="padding:6px 0">${esc(t)}</li>`).join("");
+}
+
+function renderCategories() {
+  $("#catlist").innerHTML = me.categories.map(c => `<li class="item" style="grid-template-columns:1fr auto auto"><strong>${esc(c)}</strong><button class="mini" data-ren="${esc(c)}">Rename</button><button class="mini del" data-cdel="${esc(c)}">Delete</button></li>`).join("");
+}
+$("#catForm").addEventListener("submit", async ev => {
+  ev.preventDefault(); $("#catMsg").textContent = "";
+  try { await api("/api/categories", "POST", {name: ev.target.catname.value}); ev.target.reset(); boot(); }
+  catch (e) { $("#catMsg").textContent = e.message; }
+});
+$("#catlist").addEventListener("click", async ev => {
+  const r = ev.target.closest("[data-ren]"), d = ev.target.closest("[data-cdel]");
+  try {
+    if (r) {
+      const n = prompt("New name for " + r.dataset.ren + ":", r.dataset.ren);
+      if (n && n.trim() && n.trim() !== r.dataset.ren) { await api("/api/categories", "PUT", {old: r.dataset.ren, new: n.trim()}); boot(); }
+    }
+    if (d && confirm("Delete the category " + d.dataset.cdel + "?")) { await api("/api/categories", "DELETE", {name: d.dataset.cdel}); boot(); }
+  } catch (e) { alert(e.message); }
+});
+
+$("#pwForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, m = $("#pwMsg"); m.style.color = ""; m.textContent = "";
+  try { await api("/api/password", "POST", {old: f.oldpw.value, new: f.newpw.value}); f.reset(); m.style.color = "var(--green)"; m.textContent = "Password changed."; }
+  catch (e) { m.textContent = e.message; }
+});
+
+$("#print").addEventListener("click", async () => {
+  const month = $("#month").value;
+  const items = await api("/api/expenses?month=" + month);
+  $("#printTitle").textContent = "Expense report for " + month;
+  $("#printList").innerHTML = items.map(e => `<li class="item" style="grid-template-columns:1fr auto"><div><strong>${esc(e.description)}</strong><small>${esc(e.category)}, ${esc(e.spent_on)}</small></div><span class="amt">${money(e.amount)}</span></li>`).join("") || `<li class="empty">No expenses this month.</li>`;
+  window.print();
+});
+
+// ---- daily reminder (browser notification; keep this page open in a tab) ----
+const getRem = () => { try { return JSON.parse(localStorage.getItem("expenseReminder")) || {}; } catch { return {}; } };
+const setRem = r => { try { localStorage.setItem("expenseReminder", JSON.stringify(r)); } catch {} };
+const remNote = t => { $("#remNote").textContent = t; };
+
+function notifyProblem() {
+  if (!("Notification" in window)) return "This browser can’t show notifications. Open http://127.0.0.1:5000 in Chrome or Edge instead of an editor preview.";
+  if (Notification.permission === "denied") return "Notifications are blocked. Click the lock icon next to the address bar, set Notifications to Allow, then reload the page.";
+  return "";
+}
+async function askPermission() {
+  const bad = notifyProblem();
+  if (bad) throw new Error(bad);
+  if (Notification.permission === "default") await Notification.requestPermission();
+  if (Notification.permission !== "granted") throw new Error(notifyProblem() || "Click Allow when the browser asks about notifications.");
+}
+function showReminder(body) {
+  $("#remind").textContent = body + " (click to dismiss)"; $("#remind").hidden = false;
+  if ("Notification" in window && Notification.permission === "granted") { try { new Notification("Expense Tracker", {body}); } catch {} }
+}
+function initReminder() {
+  const r = getRem();
+  $("#remOn").checked = !!r.on; $("#remTime").value = r.time || "20:00";
+  remNote(r.on ? `Reminder set for ${$("#remTime").value} every day. Keep this page open in a browser tab (it can be minimized).` : "Turn this on to get a notification if you haven’t logged an expense by your chosen time.");
+}
+async function checkReminder() {
+  const r = getRem();
+  if (!me || !r.on) return;
+  const n = new Date(), day = local();
+  const hm = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+  if (hm < r.time || r.shown === day) return;
+  try {
+    const todays = await api("/api/expenses?start=" + day + "&end=" + day);
+    setRem({...r, shown: day});
+    if (!todays.length) showReminder("You haven’t logged any expenses today.");
+  } catch {}
+}
+$("#remind").addEventListener("click", () => { $("#remind").hidden = true; });
+$("#remForm").addEventListener("submit", ev => ev.preventDefault());
+$("#remForm").addEventListener("change", async () => {
+  const on = $("#remOn").checked, time = $("#remTime").value || "20:00";
+  try {
+    if (on) await askPermission();
+    setRem({on, time, shown: ""});
+    initReminder(); checkReminder();
+  } catch (e) { $("#remOn").checked = false; setRem({on: false, time, shown: ""}); remNote(e.message); }
+});
+$("#remTest").addEventListener("click", async () => {
+  try { await askPermission(); showReminder("Test reminder. Notifications are working."); remNote("Test sent. If you saw no pop-up, check Windows Focus assist or Do not disturb."); }
+  catch (e) { remNote(e.message); }
+});
+setInterval(checkReminder, 30000);
+
+boot();
+</script>
+</body>
+</html>
