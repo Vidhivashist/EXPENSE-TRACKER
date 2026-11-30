@@ -26,7 +26,7 @@ Python (Flask), SQLite, HTML, CSS, JavaScript and Chart.js
 - static/index.html: frontend (HTML, CSS and JavaScript)
 
 ## Screenshots
-![Dashboard](screenshots/dashboard.png)
+## Charts
 ![charts](screenshots/charts.png)
 
 ## Future improvements
