@@ -27,6 +27,7 @@ Python (Flask), SQLite, HTML, CSS, JavaScript and Chart.js
 
 ## Screenshots
 ![Dashboard](screenshots/dashboard.png)
+![charts](screenshots/charts.png)
 
 ## Future improvements
 Password reset, CSV import, hosting with HTTPS and push notifications on mobile.
